@@ -57,6 +57,7 @@ private:
 	void sendMessages();
 	bool recover();
 	bool isTimeMessage(const CPOCSAGMessage* message) const;
+	void writeJSONFiltered(const CPOCSAGMessage* message, const std::string& reason);
 	unsigned int calculateCodewords(const CPOCSAGMessage* message) const;
 	void loadSchedule();
 	bool sendMessage(CPOCSAGMessage* message) const;

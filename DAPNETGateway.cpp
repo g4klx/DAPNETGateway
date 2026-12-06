@@ -354,6 +354,26 @@ int CDAPNETGateway::run()
 		if (m_regexWhitelist->load())
 		regexWhitelist = m_regexWhitelist->get();
 
+	// The [Filters] rules, each with its key: a pattern that won't compile
+	// is left out, and said so.
+	std::vector<std::pair<std::string, std::regex>> filtersSkip;
+	std::vector<std::pair<std::string, std::regex>> filtersOnly;
+	const std::pair<std::vector<std::pair<std::string, std::string>>, std::vector<std::pair<std::string, std::regex>>*> filterSets[] = {
+		{m_conf.getFiltersSkip(), &filtersSkip},
+		{m_conf.getFiltersOnly(), &filtersOnly}
+	};
+	for (const auto& set : filterSets) {
+		for (const auto& rule : set.first) {
+			try {
+				set.second->push_back(std::make_pair(rule.first, std::regex(rule.second)));
+			} catch (const std::regex_error& e) {
+				LogWarning("Filters: %s is not a valid pattern (%s), left out", rule.first.c_str(), e.what());
+			}
+		}
+	}
+	if (!filtersSkip.empty() || !filtersOnly.empty())
+		LogInfo("Filters: %u Skip and %u Only rules", (unsigned int)filtersSkip.size(), (unsigned int)filtersOnly.size());
+
 	LogInfo("DAPNETGateway-%s is starting", VERSION);
 	LogInfo("Built %s %s (GitID #%.7s)", __TIME__, __DATE__, gitversion);
 
@@ -431,7 +451,43 @@ int CDAPNETGateway::run()
 				}
 			}
 
-			if (found && !blackListRIC && !blacklistRegexmatch && whitelistRegexmatch) {
+			// Why the page is held back, as the filtered message says it:
+			// the first rule that stops it.
+			std::string reason;
+			if (!found)
+				reason = "WhiteList";
+			else if (blackListRIC)
+				reason = "BlackList";
+			else if (blacklistRegexmatch)
+				reason = "BlacklistRegexfile";
+			else if (!whitelistRegexmatch)
+				reason = "WhitelistRegexfile";
+
+			if (reason.empty()) {
+				for (const auto& rule : filtersSkip) {
+					if (std::regex_match(messageBody, rule.second)) {
+						reason = rule.first;
+						LogDebug("Filters %s match: Not queueing message to %07u, type %u, message: \"%s\"", rule.first.c_str(), message->m_ric, message->m_type, messageBody.c_str());
+						break;
+					}
+				}
+			}
+
+			if (reason.empty() && !filtersOnly.empty()) {
+				bool any = false;
+				for (const auto& rule : filtersOnly) {
+					if (std::regex_match(messageBody, rule.second)) {
+						any = true;
+						break;
+					}
+				}
+				if (!any) {
+					reason = "Only";
+					LogDebug("No Filters Only match: Not queueing message to %07u, type %u, message: \"%s\"", message->m_ric, message->m_type, messageBody.c_str());
+				}
+			}
+
+			if (reason.empty()) {
 				switch (message->m_functional) {
 					case FUNCTIONAL_ALPHANUMERIC:
 						LogDebug("Queueing message to %07u, type %u, func Alphanumeric: \"%.*s\"", message->m_ric, message->m_type, message->m_length, message->m_message);
@@ -451,6 +507,9 @@ int CDAPNETGateway::run()
 
 				m_queue.push_front(message);
 				LogDebug("Messages in Queue %04u", m_queue.size());
+			} else {
+				writeJSONFiltered(message, reason);
+				delete message;
 			}
 		}
 
@@ -678,6 +737,33 @@ bool CDAPNETGateway::sendMessage(CPOCSAGMessage* message) const
 		m_pocsagNetwork->write(message);
 		return true;
 	}
+}
+
+void CDAPNETGateway::writeJSONFiltered(const CPOCSAGMessage* message, const std::string& reason)
+{
+	nlohmann::json json;
+
+	json["timestamp"] = CUtils::createTimestamp();
+	json["ric"]       = message->m_ric;
+	switch (message->m_functional) {
+		case FUNCTIONAL_ALPHANUMERIC:
+			json["functional"] = "alphanumeric";
+			break;
+		case FUNCTIONAL_NUMERIC:
+			json["functional"] = "numeric";
+			break;
+		case FUNCTIONAL_ALERT1:
+			json["functional"] = "alert_1";
+			break;
+		default:
+			json["functional"] = "alert_2";
+			break;
+	}
+	if (message->m_functional == FUNCTIONAL_ALPHANUMERIC || message->m_functional == FUNCTIONAL_NUMERIC)
+		json["message"] = std::string(reinterpret_cast<const char*>(message->m_message), message->m_length);
+	json["reason"] = reason;
+
+	WriteJSON("filtered", json, false);
 }
 
 void CDAPNETGateway::writeJSONStatus(const std::string& status)

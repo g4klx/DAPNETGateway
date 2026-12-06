@@ -2,7 +2,9 @@
 	"$defs": {
 		"timestamp": {"type": "string"},
 		"action": {"type": "string", "enum": ["linking", "unlinked", "failed"]},
-		"reason": {"type": "string", "enum": ["auth", "socket", "lost"]}
+		"reason": {"type": "string", "enum": ["auth", "socket", "lost"]},
+		"functional": {"type": "string", "enum": ["numeric", "alphanumeric", "alert_1", "alert_2"]},
+		"filter_reason": {"type": "string", "pattern": "^(WhiteList|BlackList|BlacklistRegexfile|WhitelistRegexfile|Only|Skip.*)$"}
 	},
 
 	"status": {
@@ -18,6 +20,16 @@
 		"action": {"$ref": "#/$defs/action"},
 		"reason": {"$ref": "#/$defs/reason"},
 		"required": ["timestamp", "action"]
+	},
+
+	"filtered": {
+		"type": "object",
+		"timestamp": {"$ref": "#/$defs/timestamp"},
+		"ric": {"type": "integer"},
+		"functional": {"$ref": "#/$defs/functional"},
+		"message": {"type": "string"},
+		"reason": {"$ref": "#/$defs/filter_reason"},
+		"required": ["timestamp", "ric", "functional", "reason"]
 	}
 }
 
