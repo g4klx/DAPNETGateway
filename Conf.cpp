@@ -32,13 +32,16 @@ enum class SECTION {
 	GENERAL,
 	LOG,
 	MQTT,
-	DAPNET
+	DAPNET,
+	FILTERS
 };
 
 CConf::CConf(const std::string& file) :
 m_file(file),
 m_callsign(),
 m_whiteList(),
+m_filtersSkip(),
+m_filtersOnly(),
 m_blacklistRegexfile(),
 m_whitelistRegexfile(),
 m_rptAddress(),
@@ -90,6 +93,8 @@ bool CConf::read()
 				section = SECTION::MQTT;
 			else if (::strncmp(buffer, "[DAPNET]", 8U) == 0)
 				section = SECTION::DAPNET;
+			else if (::strncmp(buffer, "[Filters]", 9U) == 0)
+				section = SECTION::FILTERS;
 			else
 				section = SECTION::NONE;
 
@@ -157,6 +162,13 @@ bool CConf::read()
 				m_myPort = (unsigned short)::atoi(value);
 			else if (::strcmp(key, "Daemon") == 0)
 				m_daemon = ::atoi(value) == 1;
+		} else if (section == SECTION::FILTERS) {
+			// Skip<n>: a page whose text matches is not sent. Only<n>: when
+			// there are any, a page is sent only if its text matches one.
+			if (::strncmp(key, "Skip", 4U) == 0 && value[0U] != '\0')
+				m_filtersSkip.push_back(std::make_pair(std::string(key), std::string(value)));
+			else if (::strncmp(key, "Only", 4U) == 0 && value[0U] != '\0')
+				m_filtersOnly.push_back(std::make_pair(std::string(key), std::string(value)));
 		} else if (section == SECTION::LOG) {
 			if (::strcmp(key, "MQTTLevel") == 0)
 				m_logMQTTLevel = (unsigned int)::atoi(value);
@@ -210,6 +222,16 @@ std::vector<uint32_t> CConf::getWhiteList() const
 std::vector<uint32_t> CConf::getBlackList() const
 {
 	return m_blackList;
+}
+
+std::vector<std::pair<std::string, std::string>> CConf::getFiltersSkip() const
+{
+	return m_filtersSkip;
+}
+
+std::vector<std::pair<std::string, std::string>> CConf::getFiltersOnly() const
+{
+	return m_filtersOnly;
 }
 
 std::string CConf::getblacklistRegexfile() const

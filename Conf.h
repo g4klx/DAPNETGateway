@@ -21,6 +21,7 @@
 
 #include <string>
 #include <vector>
+#include <utility>
 
 class CConf
 {
@@ -61,12 +62,19 @@ public:
 	std::string  getDAPNETAuthKey() const;
 	bool         getDAPNETDebug() const;
 
+	// The Filters section: each rule's key and its pattern, in file order
+	std::vector<std::pair<std::string, std::string>> getFiltersSkip() const;
+	std::vector<std::pair<std::string, std::string>> getFiltersOnly() const;
+
 private:
 	std::string  m_file;
 
 	std::string  m_callsign;
 	std::vector<unsigned int> m_whiteList;
 	std::vector<unsigned int> m_blackList;
+
+	std::vector<std::pair<std::string, std::string>> m_filtersSkip;
+	std::vector<std::pair<std::string, std::string>> m_filtersOnly;
 
 	std::string  m_blacklistRegexfile;
 	std::string  m_whitelistRegexfile;
